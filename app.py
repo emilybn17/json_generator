@@ -24,15 +24,10 @@ def json_serialize(obj):
     raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
 
 def clean_dataframe(df):
-    """Clean DataFrame for JSON compatibility and remove week column and ID columns"""
+    """Clean DataFrame for JSON compatibility and remove week column"""
     # Remove week column if present
     if 'week' in df.columns:
         df = df.drop('week', axis=1)
-    
-    # Remove all ID columns (ending with _id or named 'id')
-    id_columns = [col for col in df.columns if col.endswith('_id') or col.lower() == 'id']
-    if id_columns:
-        df = df.drop(id_columns, axis=1)
     
     # Fix phone numbers and similar columns that became floats BEFORE replacing NaN
     for col in df.columns:
@@ -69,20 +64,25 @@ def detect_artifact_type(filename):
     filename_lower = filename.lower()
     
     # Define mapping of keywords to JSON keys
+    # More specific keywords first to avoid partial matches
     type_mappings = {
-        'contacts': 'contacts',
-        'calendar': 'calendar',
-        'email': 'email',
-        'messages': 'messages',
-        'notes': 'notes',
         'llm_convos': 'conversations',
         'conversations': 'conversations',
         'health_sleep': 'health_sleep',
         'health_activities': 'health_activities',
         'health_nutrition': 'health_nutrition',
+        'contacts': 'contacts',
+        'calendar': 'calendar',
+        'email': 'email',
+        'messages': 'messages',
+        'notes': 'notes',
+        'maps': 'maps',
         'sleep': 'health_sleep',
         'activities': 'health_activities',
         'nutrition': 'health_nutrition',
+        'bank': 'bank',
+        'documents': 'documents',
+        'music': 'music',
     }
     
     # Check for each keyword
@@ -141,7 +141,18 @@ if artifact_files:
                 
                 st.success(f"✓ Loaded {artifact_type}: {artifact_df.shape[0]} rows, {artifact_df.shape[1]} columns")
             
-            # Convert to JSON string - NO INDENTATION for compact output
+            # Define preferred key order and sort persona_json before serializing
+            KEY_ORDER = [
+                'contacts', 'calendar', 'email', 'messages', 'notes', 'maps',
+                'conversations', 'bank', 'documents', 'music',
+                'health_activities', 'health_sleep', 'health_nutrition',
+            ]
+            persona_json = {
+                k: persona_json[k]
+                for k in KEY_ORDER + [k for k in persona_json if k not in KEY_ORDER]
+                if k in persona_json
+            }
+
             json_str = json.dumps(persona_json, default=json_serialize, ensure_ascii=False)
             
             st.success(f"✓ Generated persona JSON with {len(persona_json)} artifact types!")
@@ -231,12 +242,16 @@ st.markdown("""
    - **Copy directly**: Use the expandable text area to copy directly
 
 **Supported artifact types:**
-- Contacts, Calendar, Email, Messages, Notes
+- Contacts, Calendar, Email, Messages, Notes, Maps
 - LLM_Convos (becomes "conversations")
 - Health_sleep, Health_activities, Health_nutrition
+- Bank, Documents, Music
 
 **Example filenames:**
 - `Jordan Reid - Contacts.csv` → "contacts"
 - `Jordan Reid (template copy) - Calendar.csv` → "calendar"
 - `Person Name - LLM_Convos.csv` → "conversations"
+- `Person Name - Bank.csv` → "bank"
+- `Person Name - Documents.csv` → "documents"
+- `Person Name - Music.csv` → "music"
 """)
